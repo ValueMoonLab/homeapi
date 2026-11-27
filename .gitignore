@@ -1,0 +1,17 @@
+__pycache__/
+*.log
+*.tmp
+.env
+issued_keys.json
+key_meta.json
+people.json
+labels.json
+router_known_hosts
+BUGFIX_SPEC.md
+SPEC.md
+OSS_SPEC.md
+VERIFY*.md
+WORKORDER*.md
+FIX_REPORT.md
+codex*
+restart_verify.json

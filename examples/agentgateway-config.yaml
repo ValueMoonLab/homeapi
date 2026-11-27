@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://agentgateway.dev/schema/config
+config:
+  adminAddr: "0.0.0.0:15000"
+  database:
+    url: sqlite:///data/data.db
+  storage:
+    mode: hybrid
+gateways:
+  default:
+    port: 4000
+ui:
+  gateways: default
+llm:
+  policies:
+    apiKey:
+      mode: strict
+      keys: []
+  models:
+  - name: "example-chat"
+    provider: openAI
+    params:
+      baseUrl: "http://host.docker.internal:8092/v1"
+      apiKey: "$LLAMA_SWAP_KEY"
+  - name: "example-reasoner"
+    provider: openAI
+    params:
+      baseUrl: "http://host.docker.internal:8092/v1"
+      apiKey: "$LLAMA_SWAP_KEY"

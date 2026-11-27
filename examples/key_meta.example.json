@@ -1,0 +1,38 @@
+{
+ "alice-assistant": {
+  "legacy_id": 1,
+  "person": "Alice",
+  "layer": "app",
+  "app": "alice-assistant",
+  "device": "computer",
+  "resource_id": "00000000-0000-4000-8000-000000000001",
+  "revoked": false
+ },
+ "lan-192-0-2-10-alice-phone-notes-agent": {
+  "legacy_id": 2,
+  "person": "Alice",
+  "layer": "app",
+  "app": "notes-agent",
+  "device": "alice-phone",
+  "resource_id": "00000000-0000-4000-8000-000000000002",
+  "revoked": false
+ },
+ "lan-192-0-2-11-bob-laptop": {
+  "legacy_id": 3,
+  "person": null,
+  "layer": "device",
+  "app": null,
+  "device": "bob-laptop",
+  "resource_id": "00000000-0000-4000-8000-000000000003",
+  "revoked": false
+ },
+ "lan-192-0-2-12-living-tv": {
+  "legacy_id": 4,
+  "person": null,
+  "layer": "shared",
+  "app": null,
+  "device": "living-tv",
+  "resource_id": "00000000-0000-4000-8000-000000000004",
+  "revoked": false
+ }
+}

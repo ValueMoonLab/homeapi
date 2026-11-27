@@ -1,0 +1,5 @@
+[
+  {"id": 1, "name": "device", "color": "blue"},
+  {"id": 2, "name": "app", "color": "violet"},
+  {"id": 3, "name": "shared", "color": "gray"}
+]

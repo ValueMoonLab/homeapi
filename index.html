@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>Home API · 家庭版</title>
+  <style>
+    :root {
+      --bg: #0c100f;
+      --panel: #141a17;
+      --panel-soft: #101512;
+      --line: #26322b;
+      --text: #ecf4ef;
+      --muted: #8d9e94;
+      --green: #72e2a2;
+      --green-soft: rgba(114, 226, 162, .1);
+      --amber: #e7bc70;
+      --red: #f08e86;
+      --radius: 18px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    button { font: inherit; }
+    .shell { max-width: 1240px; margin: 0 auto; padding: 34px 28px 24px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 34px; }
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .brand-mark {
+      width: 46px; height: 46px; display: grid; place-items: center;
+      border: 1px solid #335a43; border-radius: 14px;
+      background: var(--green-soft); font-size: 24px;
+    }
+    h1 { margin: 0; font-size: 23px; letter-spacing: -.4px; font-weight: 650; }
+    .subtitle { margin: 3px 0 0; color: var(--muted); font-size: 13px; }
+    .actions { display: flex; align-items: center; gap: 12px; }
+    .connection { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 4px rgba(231,188,112,.08); }
+    .connection.ok .dot { background: var(--green); box-shadow: 0 0 0 4px rgba(114,226,162,.09); }
+    .connection.error .dot { background: var(--red); box-shadow: 0 0 0 4px rgba(240,142,134,.09); }
+    .refresh {
+      border: 1px solid var(--line); border-radius: 10px; padding: 9px 14px;
+      color: var(--text); background: var(--panel); cursor: pointer; transition: .2s;
+    }
+    .refresh:hover { border-color: #4b6957; background: #19221d; }
+    .refresh:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+    .refresh[disabled] { opacity: .55; cursor: wait; }
+    .notice {
+      display: none; align-items: flex-start; gap: 10px; margin-bottom: 22px; padding: 13px 16px;
+      border: 1px solid rgba(240,142,134,.3); border-radius: 12px; background: rgba(240,142,134,.07); color: #f4b3ad;
+    }
+    .notice.show { display: flex; }
+    .section { margin-top: 30px; }
+    .section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 15px; }
+    .section-title { margin: 0; font-size: 16px; font-weight: 600; }
+    .section-note { color: var(--muted); font-size: 12px; }
+    .devices { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+    .device {
+      position: relative; min-height: 166px; padding: 21px; overflow: hidden;
+      border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
+      transition: border-color .2s, transform .2s;
+    }
+    .device:hover { border-color: #3c5446; transform: translateY(-2px); }
+    .device-top { display: flex; align-items: center; justify-content: space-between; }
+    .device-icon { font-size: 27px; }
+    .badge { padding: 3px 9px; border-radius: 99px; font-size: 11px; color: var(--muted); background: #202923; }
+    .device.bound .badge { color: var(--green); background: var(--green-soft); }
+    .device h3 { margin: 17px 0 2px; font-size: 17px; font-weight: 600; }
+    .device-key { color: var(--muted); font-size: 12px; min-height: 20px; }
+    .device-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 14px; color: var(--muted); font-size: 12px; }
+    .device-foot strong { color: #c9d8cf; font-weight: 500; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+    .stat { padding: 20px 21px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-soft); }
+    .stat-label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+    .stat-icon { color: var(--green); font-size: 15px; }
+    .stat-value { margin: 10px 0 4px; font-size: 29px; line-height: 1.25; letter-spacing: -1px; font-weight: 650; font-variant-numeric: tabular-nums; }
+    .stat-unit { color: var(--muted); font-size: 12px; }
+    .panel { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 19px 22px; border-bottom: 1px solid var(--line); }
+    .panel-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+    .count { color: var(--muted); font-size: 12px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 680px; }
+    th, td { padding: 15px 22px; text-align: left; border-bottom: 1px solid #212b25; }
+    th { color: var(--muted); background: #111713; font-size: 11px; font-weight: 500; letter-spacing: .3px; }
+    tbody tr:last-child td { border-bottom: 0; }
+    tbody tr:hover { background: rgba(114,226,162,.025); }
+    .key-name { font-weight: 600; }
+    .key-hint { margin-top: 2px; color: var(--muted); font-family: Consolas, monospace; font-size: 11px; }
+    .layer-cell { background: rgba(114,226,162,.08); color: var(--accent, #72e2a2); font-weight: 700; font-size: 13px; padding: 10px 12px !important; border-top: 1px solid rgba(114,226,162,.25); }
+    .person-cell { background: rgba(114,226,162,.04); color: #cfe9d8; font-weight: 600; font-size: 12px; padding: 6px 12px 6px 24px !important; }
+    .model-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tag { padding: 2px 8px; border: 1px solid #314039; border-radius: 6px; color: #bfd0c5; background: #19211c; font-size: 11px; white-space: nowrap; }
+    .money { font-variant-numeric: tabular-nums; }
+    .status { display: inline-flex; align-items: center; gap: 6px; color: var(--green); font-size: 12px; }
+    .status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .status.off { color: var(--red); }
+    .models { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; padding: 16px; }
+    .model { display: flex; align-items: center; gap: 14px; padding: 17px; border: 1px solid var(--line); border-radius: 13px; background: var(--panel-soft); }
+    .model-mark { width: 38px; height: 38px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 10px; background: var(--green-soft); color: var(--green); }
+    .model-info { min-width: 0; flex: 1; }
+    .model-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+    .model-provider { margin-top: 2px; color: var(--muted); font-size: 11px; }
+    .model-state { color: var(--green); font-size: 11px; white-space: nowrap; }
+    .model-state.off { color: var(--muted); }
+    .empty, .error-state { padding: 38px 20px; color: var(--muted); text-align: center; }
+    .error-state { color: var(--amber); }
+    .glossary { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 28px; padding: 16px 19px; border: 1px dashed #2a3830; border-radius: 12px; color: var(--muted); font-size: 11px; }
+    .glossary span { white-space: nowrap; }
+    .glossary b { color: #bdccc3; font-weight: 500; }
+    footer { display: flex; justify-content: space-between; gap: 16px; margin-top: 26px; color: #64756b; font-size: 11px; }
+    @media (max-width: 900px) {
+      .devices, .stats { grid-template-columns: repeat(2, 1fr); }
+      .models { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 560px) {
+      .shell { padding: 22px 16px 20px; }
+      .topbar { align-items: flex-start; margin-bottom: 24px; }
+      .brand-mark { display: none; }
+      h1 { font-size: 19px; }
+      .connection { display: none; }
+      .refresh { padding: 8px 11px; }
+      .device { min-height: 150px; padding: 17px; }
+      .stat { padding: 17px; }
+      .stat-value { font-size: 25px; }
+      .section { margin-top: 25px; }
+      footer { flex-direction: column; gap: 5px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">⌂</div>
+        <div>
+          <h1>🏠 Home API · 家庭版</h1>
+          <p class="subtitle">一家人安心使用的本地模型服务</p>
+        </div>
+      </div>
+      <div class="actions">
+        <div class="connection" id="connection" role="status"><span class="dot"></span><span id="connectionText">正在连接</span></div>
+        <button class="refresh" id="refresh" type="button">↻ 刷新数据</button>
+      </div>
+    </header>
+
+    <div class="notice" id="notice" role="alert"><span aria-hidden="true">⚠</span><span id="noticeText"></span></div>
+
+    <section aria-labelledby="devicesTitle">
+      <div class="section-head">
+        <h2 class="section-title" id="devicesTitle">家庭设备</h2>
+        <span class="section-note">按设备钥匙名称自动匹配 · 最多展示四类常用设备</span>
+      </div>
+      <div class="devices" id="devices">
+        <article class="device" data-device="phone"><div class="device-top"><span class="device-icon">📱</span><span class="badge">待绑定</span></div><h3>手机</h3><div class="device-key">尚未绑定设备钥匙</div><div class="device-foot"><span>可用模型</span><strong>—</strong></div></article>
+        <article class="device" data-device="computer"><div class="device-top"><span class="device-icon">💻</span><span class="badge">待绑定</span></div><h3>电脑</h3><div class="device-key">尚未绑定设备钥匙</div><div class="device-foot"><span>可用模型</span><strong>—</strong></div></article>
+        <article class="device" data-device="tv"><div class="device-top"><span class="device-icon">📺</span><span class="badge">待绑定</span></div><h3>电视</h3><div class="device-key">尚未绑定设备钥匙</div><div class="device-foot"><span>可用模型</span><strong>—</strong></div></article>
+        <article class="device" data-device="child"><div class="device-top"><span class="device-icon">🧒</span><span class="badge">待绑定</span></div><h3>孩子</h3><div class="device-key">尚未绑定设备钥匙</div><div class="device-foot"><span>可用模型</span><strong>—</strong></div></article>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="usageTitle">
+      <div class="section-head">
+        <h2 class="section-title" id="usageTitle">本月概览</h2>
+        <span class="section-note" id="usagePeriod">统计周期加载中</span>
+      </div>
+      <div class="stats">
+        <article class="stat"><div class="stat-label"><span class="stat-icon">↗</span>请求数 <span>Requests</span></div><div class="stat-value" id="requests">—</div><div class="stat-unit">本月累计请求</div></article>
+        <article class="stat"><div class="stat-label"><span class="stat-icon">▦</span>字粒 <span>Tokens</span></div><div class="stat-value" id="tokens">—</div><div class="stat-unit">输入与输出合计</div></article>
+        <article class="stat"><div class="stat-label"><span class="stat-icon">◎</span>错误率</div><div class="stat-value" id="errorRate">—</div><div class="stat-unit" id="failedText">等待统计数据</div></article>
+        <article class="stat"><div class="stat-label"><span class="stat-icon">◷</span>平均延迟</div><div class="stat-value" id="latency">—</div><div class="stat-unit">每次请求平均耗时</div></article>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="keysTitle">
+      <div class="panel">
+        <div class="panel-head"><h2 id="keysTitle">设备钥匙 <span class="count" id="keyCount">Virtual Key</span></h2><span class="section-note">服务端安全代理 · 密钥不保存在浏览器</span></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>名称</th><th>可用模型 · Model Access</th><th>本月用量 · Spend</th><th>状态</th></tr></thead>
+            <tbody id="keyRows"><tr><td colspan="4" class="empty">正在读取设备钥匙…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="modelsTitle">
+      <div class="panel">
+        <div class="panel-head"><h2 id="modelsTitle">可用模型</h2><span class="section-note" id="modelCount">Provider · 引擎</span></div>
+        <div class="models" id="modelList"><div class="empty" style="grid-column:1/-1">正在读取模型列表…</div></div>
+      </div>
+    </section>
+
+    <aside class="glossary" aria-label="中文术语对照">
+      <span><b>Team</b> 家庭组</span><span><b>Virtual Key</b> 设备钥匙</span><span><b>Budget</b> 日额度</span>
+      <span><b>Spend</b> 本月用量</span><span><b>Model Access</b> 可用模型</span><span><b>Revoke</b> 停用</span>
+      <span><b>Requests</b> 请求数</span><span><b>Tokens</b> 字粒</span><span><b>Provider</b> 引擎</span>
+    </aside>
+
+    <footer><span>基于 rustrak/llmtrack (GPL-3.0) · 仅前端中文化 · 后端未改动</span><span id="updated">尚未更新</span></footer>
+  </main>
+
+  <script>
+    "use strict";
+    const $ = (id) => document.getElementById(id);
+    const deviceAliases = {
+      phone: ["phone", "mobile", "手机", "安卓", "ios", "iphone", "qoder"],
+      computer: ["computer", "pc", "desktop", "laptop", "电脑", "笔记本", "workbuddy"],
+      tv: ["tv", "television", "电视", "盒子"],
+      child: ["child", "kid", "孩子", "儿童", "学习"]
+    };
+    const providerNames = { openai_compatible: "OpenAI 兼容", openai: "OpenAI", anthropic: "Anthropic", ollama: "Ollama" };
+    let loading = false;
+
+    function element(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    function formatNumber(value) {
+      const number = Number(value);
+      return Number.isFinite(number) ? number.toLocaleString("zh-CN") : "—";
+    }
+
+    function latencyText(ms) {
+      const number = Number(ms);
+      if (!Number.isFinite(number) || number < 0) return "—";
+      return number >= 1000 ? (number / 1000).toFixed(number >= 10000 ? 1 : 2) + " s" : Math.round(number) + " ms";
+    }
+
+    function keyModels(key) {
+      return (Array.isArray(key.models) ? key.models : []).map((model) => typeof model === "string" ? model : model.name || model.model || model.id).filter(Boolean);
+    }
+
+    async function fetchJSON(path) {
+      const response = await fetch(path, { headers: { Accept: "application/json" }, cache: "no-store" });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data) {
+        const error = new Error(data?.error || `请求失败（${response.status}）`);
+        error.status = response.status;
+        throw error;
+      }
+      return data;
+    }
+
+    function showSectionError(target, message, table = false) {
+      if (table) {
+        const row = element("tr");
+        const cell = element("td", "error-state", message);
+        cell.colSpan = 4;
+        row.append(cell);
+        target.replaceChildren(row);
+      } else {
+        target.replaceChildren(element("div", "error-state", message));
+      }
+    }
+
+    const LAYER_META = {
+      app:    { icon: "🤖", title: "③ 应用 / 智能体", note: "挂在家庭成员名下 · 账记到人" },
+      device: { icon: "📟", title: "② 设备（家庭共用）", note: "不挂成员 · 设备独立记账" },
+      shared: { icon: "🏠", title: "④ 共用", note: "全家公用 · 不注册在任何成员下" }
+    };
+    function layerOf(key) {
+      const names = (key.labels || []).map((l) => (typeof l === "string" ? l : l.name));
+      if (names.includes("app") || key.person_id || key.person_name) return "app";
+      if (names.includes("shared")) return "shared";
+      return "device";
+    }
+    function renderKeys(data, usage) {
+      const keys = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [];
+      $("keyCount").textContent = `共 ${keys.length} 把`;
+      const usageByKey = new Map((Array.isArray(usage?.by_key) ? usage.by_key : []).map((item) => [item.key_id, item]));
+      const groups = { app: [], device: [], shared: [] };
+      keys.forEach((key) => groups[layerOf(key)].push(key));
+      const frag = document.createDocumentFragment();
+      ["app", "device", "shared"].forEach((layer) => {
+        const list = groups[layer];
+        if (!list.length) return;
+        const meta = LAYER_META[layer];
+        const head = element("tr", "layer-head");
+        const cell = element("td", "layer-cell", `${meta.icon} ${meta.title}（${list.length}）— ${meta.note}`);
+        cell.colSpan = 4;
+        head.append(cell);
+        frag.append(head);
+        if (layer === "app") {
+          const byPerson = new Map();
+          list.forEach((key) => {
+            const p = key.person_name || "未指定成员";
+            if (!byPerson.has(p)) byPerson.set(p, []);
+            byPerson.get(p).push(key);
+          });
+          byPerson.forEach((personKeys, person) => {
+            const ph = element("tr", "person-head");
+            const pc = element("td", "person-cell", `👤 ① 家庭成员：${person}`);
+            pc.colSpan = 4;
+            ph.append(pc);
+            frag.append(ph);
+            personKeys.forEach((key) => frag.append(keyRow(key, usageByKey)));
+          });
+        } else {
+          list.forEach((key) => frag.append(keyRow(key, usageByKey)));
+        }
+      });
+      $("keyRows").replaceChildren(frag);
+      if (!keys.length) {
+        const row = element("tr");
+        const cell = element("td", "empty", "还没有设备钥匙，打开 /join 领取。");
+        cell.colSpan = 4;
+        row.append(cell);
+        $("keyRows").append(row);
+      }
+      renderDevices(keys);
+    }
+    function keyRow(key, usageByKey) {
+      const models = keyModels(key);
+      const row = element("tr");
+      const nameCell = element("td");
+      nameCell.append(element("div", "key-name", key.name || `设备 ${key.id}`));
+      if (key.key_hint) nameCell.append(element("div", "key-hint", key.key_hint));
+      const modelCell = element("td");
+      if (models.length) {
+        const tags = element("div", "model-tags");
+        models.forEach((name) => tags.append(element("span", "tag", name)));
+        modelCell.append(tags);
+      } else modelCell.textContent = "未限制";
+      const spend = key.spend_usd ?? usageByKey.get(key.id)?.cost_usd ?? 0;
+      const blocked = key.blocked === true || key.status === "blocked" || key.status === "revoked";
+      const expired = key.expires_at && new Date(key.expires_at).getTime() <= Date.now();
+      const status = element("td");
+      status.append(element("span", blocked || expired ? "status off" : "status", blocked ? "已停用" : expired ? "已过期" : "使用中"));
+      row.append(nameCell, modelCell, element("td", "money", `$${Number(spend).toFixed(2)}`), status);
+      return row;
+    }
+
+    function renderDevices(keys) {
+      document.querySelectorAll(".device").forEach((card) => {
+        const aliases = deviceAliases[card.dataset.device];
+        const key = keys.find((item) => aliases.includes(String(item.name || "").trim().toLowerCase()));
+        const models = key ? keyModels(key) : [];
+        card.classList.toggle("bound", Boolean(key));
+        card.querySelector(".badge").textContent = key ? "已绑定" : "待绑定";
+        card.querySelector(".device-key").textContent = key ? `${key.name}${key.key_hint ? " · " + key.key_hint : ""}` : "尚未绑定设备钥匙";
+        card.querySelector(".device-foot strong").textContent = models.length ? (models.length > 1 ? `${models.length} 个模型` : models[0]) : key ? "未限制" : "—";
+        card.title = models.length ? models.join("、") : "";
+      });
+    }
+
+    function renderUsage(data) {
+      const totals = data?.totals || data?.summary || data || {};
+      const requests = Number(totals.requests || 0);
+      const failed = Number(totals.failed_requests || 0);
+      const tokens = Number(totals.prompt_tokens || 0) + Number(totals.completion_tokens || 0);
+      const averageLatency = requests > 0 ? Number(totals.latency_ms || 0) / requests : 0;
+      $("requests").textContent = formatNumber(requests);
+      $("tokens").textContent = formatNumber(tokens);
+      $("errorRate").textContent = requests > 0 ? (failed / requests * 100).toFixed(1) + "%" : "0%";
+      $("failedText").textContent = `${formatNumber(failed)} 次失败请求`;
+      $("latency").textContent = latencyText(averageLatency);
+      if (data?.from && data?.to) $("usagePeriod").textContent = `${data.from} 至 ${data.to}`;
+      return totals;
+    }
+
+    function renderModels(data) {
+      const models = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [];
+      $("modelCount").textContent = `共 ${models.length} 个 · Provider 引擎`;
+      const list = document.createDocumentFragment();
+      models.forEach((model) => {
+        const card = element("article", "model");
+        const mark = element("div", "model-mark", "◇");
+        mark.setAttribute("aria-hidden", "true");
+        const info = element("div", "model-info");
+        info.append(element("div", "model-name", model.name || model.model || `模型 ${model.id}`));
+        const provider = model.provider || "未标注";
+        info.append(element("div", "model-provider", `引擎：${providerNames[provider] || provider}`));
+        const active = model.is_active !== false && model.status !== "inactive";
+        card.append(mark, info, element("span", active ? "model-state" : "model-state off", active ? "可用" : "停用"));
+        list.append(card);
+      });
+      $("modelList").replaceChildren(list);
+      if (!models.length) $("modelList").append(element("div", "empty", "暂无可用模型。"));
+    }
+
+    async function loadUsage() {
+      try {
+        return await fetchJSON("/api/usage/summary");
+      } catch (error) {
+        if (error.status !== 404) throw error;
+        return fetchJSON("/api/usage");
+      }
+    }
+
+    async function refresh() {
+      if (loading) return;
+      loading = true;
+      $("refresh").disabled = true;
+      try {
+      const results = await Promise.allSettled([
+        fetchJSON("/api/keys"), loadUsage(), fetchJSON("/api/models")
+      ]);
+      const [keysResult, usageResult, modelsResult] = results;
+      const failures = [];
+      if (usageResult.status === "fulfilled") renderUsage(usageResult.value);
+      else {
+        ["requests", "tokens", "errorRate", "latency"].forEach((id) => $(id).textContent = "—");
+        $("usagePeriod").textContent = "统计暂时不可用";
+        failures.push("本月统计");
+      }
+      if (keysResult.status === "fulfilled") renderKeys(keysResult.value, usageResult.status === "fulfilled" ? usageResult.value : null);
+      else {
+        showSectionError($("keyRows"), "设备钥匙暂时无法读取，请稍后刷新。", true);
+        $("keyCount").textContent = "读取失败";
+        failures.push("设备钥匙");
+      }
+      if (modelsResult.status === "fulfilled") renderModels(modelsResult.value);
+      else {
+        $("modelList").replaceChildren(element("div", "error-state", "模型列表暂时无法读取，请稍后刷新。"));
+        $("modelCount").textContent = "读取失败";
+        failures.push("模型列表");
+      }
+      const failed = failures.length > 0;
+      $("connection").className = "connection " + (failed ? "error" : "ok");
+      $("connectionText").textContent = failed ? "部分数据不可用" : "服务运行正常";
+      $("notice").classList.toggle("show", failed);
+      $("noticeText").textContent = failed ? `${failures.join("、")}读取失败。请确认家庭模型服务正在运行，或稍后重试；已显示的数据仍可使用。` : "";
+      $("updated").textContent = "更新于 " + new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      } finally {
+        $("refresh").disabled = false;
+        loading = false;
+      }
+    }
+
+    $("refresh").addEventListener("click", refresh);
+    refresh();
+    setInterval(refresh, 30000);
+  </script>
+</body>
+</html>

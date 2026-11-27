@@ -1,0 +1,594 @@
+import hmac
+import json
+import os
+import re
+import secrets
+import threading
+import time
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
+
+import envfile
+
+envfile.load_env()
+
+HOST = os.environ.get("HOMEAPI_ADAPTER_BIND", "127.0.0.1")
+PORT = int(os.environ.get("HOMEAPI_ADAPTER_PORT", "4003"))
+ADMIN = os.environ.get("HOMEAPI_AGW_ADMIN", "http://127.0.0.1:15001").rstrip("/")
+UPSTREAM_MODELS = os.environ.get("HOMEAPI_LLAMA_URL", "http://127.0.0.1:8092").rstrip("/") + "/v1/models"
+MASTER_FILE = envfile.path_from_env("HOMEAPI_MASTER_KEY_FILE", Path.home() / ".homeapi" / "master_key.txt")
+LLAMA_KEY_FILE = envfile.path_from_env("HOMEAPI_LLAMA_KEY_FILE", Path.home() / ".homeapi" / "llama_key.txt")
+BASE = Path(__file__).parent
+HOME_MODELS = tuple(item.strip() for item in os.environ.get(
+    "HOMEAPI_MODELS", "example-chat,example-reasoner").split(",") if item.strip())
+LOCK = threading.RLock()
+USAGE_CACHE = {"at": 0.0, "data": None}
+SECRET_PATTERN = re.compile(r"sk-[A-Za-z0-9_-]{20,}")
+
+
+class APIError(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
+def load_json(name, default):
+    try:
+        return json.loads((BASE / name).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return default
+
+
+def save_json(name, value):
+    path = BASE / name
+    tmp = BASE / (name + ".tmp")
+    tmp.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+DATA_DEFAULTS = {
+    "key_meta.json": {},
+    "people.json": [],
+    "labels.json": [{"id": 1, "name": "device", "color": "blue"},
+                    {"id": 2, "name": "app", "color": "violet"},
+                    {"id": 3, "name": "shared", "color": "gray"}],
+    "issued_keys.json": {},
+}
+
+
+def ensure_data_files():
+    for name, default in DATA_DEFAULTS.items():
+        if not (BASE / name).exists():
+            save_json(name, default)
+
+
+def request_json(method, url, payload=None, headers=None, timeout=30):
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
+    all_headers = {"Accept": "application/json", "Accept-Encoding": "identity"}
+    if data is not None:
+        all_headers["Content-Type"] = "application/json"
+    all_headers.update(headers or {})
+    request = Request(url, data=data, headers=all_headers, method=method)
+    try:
+        response = urlopen(request, timeout=timeout)
+    except HTTPError as error:
+        response = error
+    except (URLError, TimeoutError, OSError) as error:
+        raise APIError(502, "暂时无法连接模型服务，请稍后重试。") from error
+    with response:
+        raw = response.read()
+        try:
+            body = json.loads(raw)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            body = {"error": raw.decode("utf-8", errors="replace")[:1000]}
+    if response.status >= 400:
+        message = body.get("error") or body.get("message") or "模型服务请求失败。"
+        raise APIError(response.status, str(message))
+    return body
+
+
+def admin(method, path, payload=None):
+    return request_json(method, ADMIN + path, payload, timeout=30)
+
+
+def resources(kind):
+    body = admin("GET", "/api/config/resources/" + kind)
+    items = body.get("resources", []) if isinstance(body, dict) else body
+    return items if isinstance(items, list) else []
+
+
+def resource_name(resource):
+    value = resource.get("value") or {}
+    return (value.get("metadata") or {}).get("name") or resource.get("name") or ""
+
+
+def key_resources():
+    return [item for item in resources("llm.apiKey") if resource_name(item)]
+
+
+def public_id(name, resource):
+    meta = load_json("key_meta.json", {}).get(name, {})
+    return meta.get("legacy_id") or (resource or {}).get("id")
+
+
+def find_resource(identifier):
+    identifier = str(identifier)
+    for resource in key_resources():
+        name = resource_name(resource)
+        if resource.get("id") == identifier or str(public_id(name, resource)) == identifier:
+            return resource
+    return None
+
+
+def people():
+    return load_json("people.json", [])
+
+
+def labels():
+    return load_json("labels.json", [])
+
+
+def person_by_id(identifier):
+    return next((item for item in people() if item["id"] == identifier), None)
+
+
+def person_id(name):
+    return next((item["id"] for item in people() if item["name"] == name), None)
+
+
+def label_by_id(identifier):
+    return next((item for item in labels() if item["id"] == identifier), None)
+
+
+def label_by_name(name):
+    return next((item for item in labels() if item["name"] == name), None)
+
+
+def infer_meta(name, payload):
+    meta = load_json("key_meta.json", {})
+    if name in meta:
+        return meta[name]
+    label_ids = payload.get("label_ids") or payload.get("labels") or []
+    if label_ids and isinstance(label_ids[0], dict):
+        label_ids = [item.get("id") for item in label_ids]
+    label_names = [label_by_id(item).get("name") for item in label_ids if label_by_id(item)]
+    layer = next((item for item in ("app", "shared", "device") if item in label_names), None)
+    if not layer:
+        layer = "app" if payload.get("person_id") else "device"
+    person = person_by_id(payload.get("person_id"))
+    parts = name.split("-")
+    device = payload.get("device")
+    app = payload.get("app")
+    if device is None and len(parts) > 5 and parts[0] == "lan":
+        device = parts[5]
+        app = app or ("-".join(parts[6:]) or None)
+    return {
+        "person": person["name"] if person else payload.get("person_name"),
+        "layer": layer,
+        "app": app or (name if layer == "app" else None),
+        "device": device or ("computer" if layer == "app" else "device"),
+    }
+
+
+def empty_usage():
+    return {
+        "cost_usd": 0.0, "requests": 0, "failed_requests": 0,
+        "prompt_tokens": 0, "completion_tokens": 0, "cached_tokens": 0,
+        "latency_ms": 0, "last_used": None,
+    }
+
+
+def add_usage(total, log):
+    usage = log.get("usage") or {}
+    attrs = log.get("attributes") or {}
+    total["requests"] += 1
+    if log.get("error") or int(log.get("httpStatus") or 0) >= 400:
+        total["failed_requests"] += 1
+    total["prompt_tokens"] += int(usage.get("inputTokens") or attrs.get("gen_ai.usage.input_tokens") or 0)
+    total["completion_tokens"] += int(usage.get("outputTokens") or attrs.get("gen_ai.usage.output_tokens") or 0)
+    total["cached_tokens"] += int(attrs.get("gen_ai.usage.cache_read.input_tokens") or 0)
+    total["latency_ms"] += int(log.get("durationMs") or 0)
+    total["cost_usd"] += float(log.get("cost") or 0)
+    started_at = log.get("startedAt")
+    if started_at and (not total.get("last_used") or started_at > total["last_used"]):
+        total["last_used"] = started_at
+
+
+def fetch_logs():
+    logs = []
+    cursor = None
+    for _ in range(100):
+        payload = {"limit": 500, "includeAttributes": True}
+        if cursor:
+            payload["cursor"] = cursor
+        body = admin("POST", "/api/logs/search", payload)
+        logs.extend(body.get("logs") or [])
+        cursor = body.get("nextCursor")
+        if not cursor:
+            return logs
+    raise APIError(502, "日志页数过多，请缩小统计范围。")
+
+
+def collect_usage():
+    now = datetime.now(timezone.utc)
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    meta = load_json("key_meta.json", {})
+    id_map = {resource_name(item): public_id(resource_name(item), item) for item in key_resources()}
+    for name, values in meta.items():
+        id_map.setdefault(name, values.get("legacy_id"))
+    totals = empty_usage()
+    by_key = {}
+    by_model = {}
+    by_person = {}
+    daily = {}
+    for log in fetch_logs():
+        try:
+            started = datetime.fromisoformat(str(log.get("startedAt")).replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if started < month_start:
+            continue
+        attrs = log.get("attributes") or {}
+        gen_ai = log.get("genAi") or {}
+        key_name = attrs.get("agw.api_key.name") or attrs.get("agentgateway.user") or "unknown"
+        model = gen_ai.get("requestModel") or attrs.get("gen_ai.request.model") or "unknown"
+        key_meta = meta.get(key_name) or {}
+        person = key_meta.get("person") or "未归属"
+        add_usage(totals, log)
+        for bucket, identity in ((by_key, key_name), (by_model, model), (by_person, person)):
+            if identity not in bucket:
+                bucket[identity] = empty_usage()
+            add_usage(bucket[identity], log)
+        day = started.date().isoformat()
+        if day not in daily:
+            daily[day] = empty_usage()
+        add_usage(daily[day], log)
+    by_key_rows = []
+    for name, values in sorted(by_key.items()):
+        by_key_rows.append({"key_id": id_map.get(name), "key_name": name, "key_hint": "sk-...????", **values})
+    by_person_rows = []
+    for name, values in sorted(by_person.items()):
+        by_person_rows.append({"person_id": person_id(name), "person_name": name, **values})
+    return {
+        "from": month_start.date().isoformat(),
+        "to": now.date().isoformat(),
+        "totals": totals,
+        "previous": empty_usage(),
+        "series": [],
+        "daily": [{"day": day, **values} for day, values in sorted(daily.items())],
+        "by_team": [{"team_id": 1, "team_name": "home", **totals}],
+        "by_key": by_key_rows,
+        "by_person": by_person_rows,
+        "by_model": [{"model_name": name, **values} for name, values in sorted(by_model.items())],
+        "by_end_user": [],
+        "by_tag": [],
+    }
+
+
+def usage():
+    with LOCK:
+        if USAGE_CACHE["data"] is None or time.monotonic() - USAGE_CACHE["at"] > 5:
+            USAGE_CACHE["data"] = collect_usage()
+            USAGE_CACHE["at"] = time.monotonic()
+        return USAGE_CACHE["data"]
+
+
+def key_public(resource, stats=None):
+    name = resource_name(resource)
+    value = resource.get("value") or {}
+    meta = load_json("key_meta.json", {}).get(name, {})
+    stat = (stats or {}).get(name, {})
+    person = meta.get("person")
+    layer = meta.get("layer") or "device"
+    label = label_by_name(layer)
+    allowed = value.get("allowedModels")
+    models = allowed if allowed else list(HOME_MODELS)
+    budgets = value.get("budgets") or []
+    usd_budget = next((item.get("limit", {}).get("amount") for item in budgets if item.get("limit", {}).get("unit") == "USD"), None)
+    secret = value.get("key") or ""
+    hint = meta.get("key_hint")
+    if not hint:
+        hint = (load_json("issued_keys.json", {}).get(name) or {}).get("key_hint")
+    if not hint and secret.startswith("sk-") and len(secret) > 20:
+        hint = "sk-..." + secret[-4:]
+    return {
+        "id": public_id(name, resource),
+        "resource_id": resource.get("id"),
+        "name": name,
+        "prefix": "sk-home",
+        "key_hint": hint or "sk-...????",
+        "team_id": 1,
+        "person_id": person_id(person),
+        "person_name": person,
+        "label_ids": [label["id"]] if label else [],
+        "labels": [label] if label else [],
+        "layer": layer,
+        "app": meta.get("app"),
+        "device": meta.get("device"),
+        "models": [{"id": index, "name": model} for index, model in enumerate(models, 1)],
+        "requests": stat.get("requests", 0),
+        "tokens": stat.get("prompt_tokens", 0) + stat.get("completion_tokens", 0),
+        "last_used": stat.get("last_used"),
+        "last_used_at": stat.get("last_used"),
+        "spend_usd": stat.get("cost_usd", 0.0),
+        "max_budget_usd": usd_budget,
+        "blocked": bool(meta.get("revoked")),
+        "status": "blocked" if meta.get("revoked") else "active",
+        "created_at": resource.get("createdAt"),
+        "rpm_limit": meta.get("rpm_limit"),
+        "max_parallel_requests": meta.get("max_parallel_requests"),
+    }
+
+
+def list_keys():
+    stats = {item["key_name"]: item for item in usage().get("by_key", [])}
+    rows = [key_public(resource, stats) for resource in key_resources()]
+    meta = load_json("key_meta.json", {})
+    active_names = {resource_name(resource) for resource in key_resources()}
+    for name, values in meta.items():
+        if values.get("revoked") and name not in active_names:
+            rows.append({
+                "id": values.get("legacy_id") or values.get("resource_id"),
+                "resource_id": values.get("resource_id"), "name": name,
+                "prefix": "sk-home", "key_hint": "sk-...????", "team_id": 1,
+                "person_id": person_id(values.get("person")), "person_name": values.get("person"),
+                "label_ids": [label_by_name(values.get("layer"))["id"]] if label_by_name(values.get("layer")) else [],
+                "labels": [label_by_name(values.get("layer"))] if label_by_name(values.get("layer")) else [],
+                "layer": values.get("layer"), "app": values.get("app"), "device": values.get("device"),
+                "models": [{"id": i, "name": model} for i, model in enumerate(HOME_MODELS, 1)],
+                "requests": stats.get(name, {}).get("requests", 0),
+                "tokens": stats.get(name, {}).get("prompt_tokens", 0) + stats.get(name, {}).get("completion_tokens", 0),
+                "spend_usd": stats.get(name, {}).get("cost_usd", 0.0),
+                "blocked": True, "status": "blocked", "created_at": values.get("created_at"),
+            })
+    rows.sort(key=lambda item: (item.get("created_at") or "", str(item["id"])))
+    return {"data": rows, "total": len(rows), "page": 1, "per_page": max(len(rows), 1)}
+
+
+def create_key(payload):
+    name = str(payload.get("name") or "").strip()
+    if not name or len(name) > 128:
+        raise APIError(400, "钥匙名称无效。")
+    secret = "sk-home-" + secrets.token_hex(24)
+    value = {"key": secret, "metadata": {"name": name}}
+    models = payload.get("models") or []
+    if models:
+        value["allowedModels"] = [item if isinstance(item, str) else item.get("name") for item in models]
+    if payload.get("max_budget_usd") is not None:
+        value["budgets"] = [{
+            "name": "daily", "limit": {"unit": "USD", "amount": float(payload["max_budget_usd"])},
+            "window": {"rolling": "24h"}, "onBudgetExceeded": "Block",
+        }]
+    with LOCK:
+        if any(resource_name(item) == name for item in key_resources()):
+            raise APIError(409, "同名设备钥匙已存在。")
+        body = admin("PUT", "/api/config/resources/llm.apiKey", {"resources": [{"name": name, "value": value}]})
+        resource = body["resources"][0]
+        meta = infer_meta(name, payload)
+        meta.update({"resource_id": resource["id"], "created_at": resource.get("createdAt"),
+                     "key_hint": "sk-..." + secret[-4:],
+                     "rpm_limit": payload.get("rpm_limit"), "max_parallel_requests": payload.get("max_parallel_requests")})
+        all_meta = load_json("key_meta.json", {})
+        all_meta[name] = meta
+        try:
+            save_json("key_meta.json", all_meta)
+        except OSError:
+            admin("DELETE", "/api/config/resources/llm.apiKey/" + resource["id"])
+            raise APIError(500, "钥匙元数据保存失败。")
+    result = key_public(resource)
+    result["key"] = secret
+    return 201, result
+
+
+def delete_key(identifier, remove_meta=True):
+    resource = find_resource(identifier)
+    if resource:
+        admin("DELETE", "/api/config/resources/llm.apiKey/" + resource["id"])
+    if remove_meta:
+        with LOCK:
+            meta = load_json("key_meta.json", {})
+            name = resource_name(resource) if resource else str(identifier)
+            if not resource:
+                name = next((key for key, value in meta.items() if str(value.get("legacy_id")) == str(identifier) or value.get("resource_id") == str(identifier)), name)
+            meta.pop(name, None)
+            save_json("key_meta.json", meta)
+    return {"ok": True}
+
+
+def block_key(identifier, blocked):
+    resource = find_resource(identifier)
+    name = resource_name(resource) if resource else None
+    if not name:
+        with LOCK:
+            meta = load_json("key_meta.json", {})
+            name = next((key for key, value in meta.items() if str(value.get("legacy_id")) == str(identifier) or value.get("resource_id") == str(identifier)), None)
+    if not name:
+        raise APIError(404, "设备钥匙不存在。")
+    if blocked:
+        with LOCK:
+            meta = load_json("key_meta.json", {})
+            values = meta.setdefault(name, {})
+            if resource:
+                values["resource_id"] = resource["id"]
+            values["revoked"] = True
+            save_json("key_meta.json", meta)
+        if resource:
+            admin("DELETE", "/api/config/resources/llm.apiKey/" + resource["id"])
+    else:
+        with LOCK:
+            meta = load_json("key_meta.json", {})
+            values = meta.get(name) or {}
+            issued = load_json("issued_keys.json", {}).get(name)
+            if resource is None and not (issued and issued.get("key")):
+                raise APIError(409, "停用的钥匙未保存明文，无法重新启用。")
+            if resource is None:
+                value = {"key": issued["key"], "metadata": {"name": name}}
+                body = admin("PUT", "/api/config/resources/llm.apiKey",
+                             {"resources": [{"name": name, "value": value}]})
+                resource = body["resources"][0]
+                values["resource_id"] = resource["id"]
+                values.setdefault("created_at", resource.get("createdAt"))
+                values.setdefault("key_hint", issued.get("key_hint") or ("sk-..." + issued["key"][-4:]))
+            values["revoked"] = False
+            meta[name] = values
+            save_json("key_meta.json", meta)
+    return {"ok": True, "blocked": blocked}
+
+
+def local_list(name):
+    rows = people() if name == "people" else labels()
+    return {"data": rows, "total": len(rows), "page": 1, "per_page": 100}
+
+
+def local_create(name, payload):
+    filename = "people.json" if name == "people" else "labels.json"
+    value = str(payload.get("name") or "").strip()
+    if not value:
+        raise APIError(400, "名称不能为空。")
+    with LOCK:
+        rows = people() if name == "people" else labels()
+        if any(item["name"] == value for item in rows):
+            raise APIError(409, "同名记录已存在。")
+        row = {"id": max((item["id"] for item in rows), default=0) + 1, "name": value}
+        if name == "people":
+            row["team_id"] = 1
+        else:
+            row["color"] = payload.get("color") or "gray"
+        rows.append(row)
+        save_json(filename, rows)
+    return 201, row
+
+
+def model_list():
+    key = LLAMA_KEY_FILE.read_text(encoding="utf-8-sig").strip()
+    body = request_json("GET", UPSTREAM_MODELS, headers={"Authorization": "Bearer " + key})
+    available = {item.get("id") for item in body.get("data", [])}
+    names = [name for name in HOME_MODELS if name in available]
+    return {"data": [{"id": i, "name": name, "provider": "openai_compatible", "is_active": True} for i, name in enumerate(names, 1)], "total": len(names)}
+
+
+def dispatch(method, target, payload):
+    parsed = urlsplit(target)
+    path = parsed.path
+    if path == "/api/runtime":
+        return 200, admin("GET", "/api/runtime")
+    if path == "/api/keys":
+        if method == "GET":
+            return 200, list_keys()
+        if method == "POST":
+            return create_key(payload or {})
+    match = re.fullmatch(r"/api/keys/([^/]+)(?:/(block|unblock))?", path)
+    if match:
+        identifier, action = match.groups()
+        if method == "DELETE" and not action:
+            return 200, delete_key(identifier)
+        if method == "PATCH" and not action:
+            body = payload or {}
+            if set(body) - {"blocked", "status"}:
+                raise APIError(400, "当前仅支持停用或启用设备钥匙。")
+            blocked = body.get("blocked", body.get("status") in ("blocked", "revoked"))
+            return 200, block_key(identifier, bool(blocked))
+        if method == "POST" and action:
+            return 200, block_key(identifier, action == "block")
+    if path in ("/api/usage", "/api/usage/summary") and method == "GET":
+        return 200, usage()
+    if path == "/api/models" and method == "GET":
+        return 200, model_list()
+    if path == "/api/providers" and method == "GET":
+        return 200, [{"id": "openai_compatible", "name": "OpenAI 兼容"}]
+    if path in ("/api/people", "/api/labels"):
+        name = path.rsplit("/", 1)[1]
+        if method == "GET":
+            return 200, local_list(name)
+        if method == "POST":
+            return local_create(name, payload or {})
+    raise APIError(404, "适配层没有这个接口。")
+
+
+class AdapterHandler(BaseHTTPRequestHandler):
+    server_version = "HomeAPI-AGW-Adapter/1.0"
+
+    def send_json(self, status, payload):
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def handle_api(self):
+        authorization = self.headers.get("Authorization", "")
+        if not hmac.compare_digest(authorization, "Bearer " + self.server.master_key):
+            self.send_json(401, {"error": "适配层鉴权失败。"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length < 0:
+                raise ValueError
+            payload = json.loads(self.rfile.read(length) or b"{}") if length else {}
+            if not isinstance(payload, dict):
+                raise ValueError
+        except (ValueError, json.JSONDecodeError):
+            self.send_json(400, {"error": "请求体必须是 JSON。"})
+            return
+        try:
+            status, body = dispatch(self.command, self.path, payload)
+        except APIError as error:
+            status, body = error.status, {"error": error.message}
+        except (OSError, KeyError, TypeError, ValueError):
+            status, body = 500, {"error": "适配层处理失败，请检查服务日志。"}
+        if status >= 400:
+            text = json.dumps(body, ensure_ascii=False)
+            text = SECRET_PATTERN.sub("[已隐藏]", text)
+            body = json.loads(text)
+        self.send_json(status, body)
+
+    def do_GET(self):
+        self.handle_api()
+
+    def do_HEAD(self):
+        self.handle_api()
+
+    def do_POST(self):
+        self.handle_api()
+
+    def do_PUT(self):
+        self.handle_api()
+
+    def do_PATCH(self):
+        self.handle_api()
+
+    def do_DELETE(self):
+        self.handle_api()
+
+    def do_OPTIONS(self):
+        self.handle_api()
+
+
+def main():
+    ensure_data_files()
+    master_key = MASTER_FILE.read_text(encoding="utf-8-sig").strip()
+    if not master_key:
+        raise RuntimeError("MASTER_KEY 文件为空")
+    server = ThreadingHTTPServer((HOST, PORT), AdapterHandler)
+    server.daemon_threads = True
+    server.master_key = master_key
+    print(f"AGW_ADAPTER_READY http://{HOST}:{PORT}", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()
