@@ -1,4 +1,4 @@
-# HomeAPI-CN · 家庭局域网 AI 网关面板
+# HomeAPI · 家庭局域网 AI 网关面板
 
 > A self-hosted, LAN-only AI gateway panel for families: one OpenAI-compatible endpoint,
 > per-device/per-app API keys, per-person usage attribution, and a Chinese admin panel.
