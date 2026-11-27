@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HomeAPI · 免费家庭 API 管理软件</title>
+<meta name="description" content="HomeAPI：免费家庭 API 管理软件。像 WiFi 管理界面一样，把自家模型派发成钥匙给全家用：自助领取、按人记账、随时停用。">
+<meta property="og:title" content="HomeAPI · 免费家庭 API 管理软件">
+<meta property="og:description" content="像 WiFi 管理界面一样管理全家的 AI 钥匙：自助领取、按人记账、随时停用。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://homeapi.com.cn/">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#ffffff; --surface:#f3f3f3; --ink:#232323; --muted:#6e6e6e;
+  --accent:#a1ffcb; --accent-ink:#232323;
+  --field-2:#232323; --field-2-ink:#ffffff;
+  --step-small:clamp(0.8125rem,0.79rem + 0.1vw,0.875rem);
+  --step-body:clamp(1.0625rem,1rem + 0.25vw,1.1875rem);
+  --step-lead:clamp(1.25rem,1.1rem + 0.7vw,1.625rem);
+  --step-head:clamp(1.75rem,1.3rem + 2vw,2.5rem);
+  --step-statement:clamp(1.375rem,1.1rem + 1.2vw,2.25rem);
+  --margin:clamp(20px,4vw,56px);
+  --radius:4px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  background:var(--bg);color:var(--ink);
+  font-family:"Hanken Grotesk","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  font-size:var(--step-body);line-height:1.5;letter-spacing:-0.005em;
+  -webkit-font-smoothing:antialiased;
+}
+code,pre{font-family:ui-monospace,Consolas,monospace}
+::selection{background:var(--accent);color:var(--accent-ink)}
+a{color:var(--ink)}
+h1,h2,h3{font-weight:500;letter-spacing:-0.03em;line-height:1.15}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+button{font:inherit;cursor:pointer}
+
+/* ---------- nav ---------- */
+.nav{
+  display:flex;align-items:center;gap:28px;
+  padding:20px var(--margin);
+}
+.wordmark{font-weight:500;font-size:19px;text-decoration:none;letter-spacing:-0.02em;margin-right:auto}
+.wordmark b{font-weight:500;background:var(--accent);padding:1px 7px;border-radius:var(--radius)}
+.nav a.nl{font-size:var(--step-small);text-decoration:none;color:var(--ink)}
+.nav a.nl:hover{text-decoration:underline}
+.nav .gh{
+  font-size:var(--step-small);text-decoration:none;
+  background:var(--ink);color:#fff;padding:9px 18px;border-radius:var(--radius);
+}
+.nav .gh:hover{background:#000}
+@media(max-width:640px){.nav a.nl{display:none}}
+
+/* ---------- hero ---------- */
+.hero{
+  display:grid;grid-template-columns:minmax(300px,5fr) minmax(340px,7fr);
+  gap:clamp(32px,5vw,80px);align-items:center;
+  padding:clamp(48px,9vh,110px) var(--margin) clamp(64px,10vh,120px);
+  max-width:1440px;margin:0 auto;
+}
+.hero-copy h1{
+  font-size:clamp(2.1rem,1.2rem + 3.6vw,4rem);
+  line-height:1.08;letter-spacing:-0.035em;
+}
+.hero-copy .sub{margin-top:22px;color:var(--muted);max-width:34ch}
+.hero-actions{margin-top:32px;display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+.btn-primary{
+  display:inline-block;background:var(--ink);color:#fff;text-decoration:none;
+  padding:14px 28px;border-radius:var(--radius);font-weight:500;border:none;
+}
+.btn-primary:hover{background:#000}
+.btn-primary:active{transform:translateY(1px)}
+.link-arrow{text-decoration:none;font-weight:500}
+.link-arrow:hover{text-decoration:underline}
+.link-arrow .ar{display:inline-block;transition:transform .2s}
+.link-arrow:hover .ar{transform:translateX(4px)}
+
+/* ---------- fragments (data-ui) ---------- */
+[data-ui]{
+  background:var(--surface);border-radius:8px;
+  font-size:14px;line-height:1.45;letter-spacing:0;
+}
+[data-ui] .ui-title{font-size:13px;color:var(--muted);padding:14px 18px 10px}
+[data-ui] .ui-row{
+  display:flex;align-items:center;gap:12px;
+  background:#fff;margin:0 10px 6px;padding:12px 14px;border-radius:6px;
+}
+[data-ui] .ui-row:last-child{margin-bottom:10px}
+[data-ui] .kname{font-weight:500}
+[data-ui] .kperson{color:var(--muted);font-size:13px}
+[data-ui] .kstat{
+  margin-left:auto;font-size:12px;padding:3px 10px;border-radius:4px;
+  background:var(--accent);color:var(--accent-ink);white-space:nowrap;
+}
+[data-ui] .kstat.off{background:#e4e4e4;color:var(--muted)}
+[data-ui] .knum{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;white-space:nowrap}
+
+/* hero live fragment: /join */
+.join-demo{padding-bottom:16px;max-width:520px;width:100%;min-width:0;justify-self:end}
+.join-demo .jd-body{padding:4px 18px 8px}
+.join-demo label{display:block;font-size:13px;color:var(--muted);margin:10px 0 6px}
+.join-demo input[type=text]{
+  width:100%;font:inherit;font-size:14px;padding:11px 12px;
+  border:1px solid #d9d9d9;border-radius:6px;background:#fff;color:var(--ink);
+}
+.join-demo input[type=text]:focus{outline:2px solid var(--ink);outline-offset:0}
+.join-demo select{
+  width:100%;font:inherit;font-size:14px;padding:11px 12px;
+  border:1px solid #d9d9d9;border-radius:6px;background:#fff;color:var(--ink);
+}
+.join-demo .jd-btn{
+  margin-top:16px;width:100%;padding:12px;border:none;border-radius:6px;
+  background:var(--ink);color:#fff;font-weight:500;font-size:14px;
+}
+.join-demo .jd-btn:hover{background:#000}
+.join-demo .jd-btn:active{transform:translateY(1px)}
+.jd-result{display:none;margin-top:14px;background:#fff;border-radius:6px;padding:14px}
+.jd-result.show{display:block}
+.jd-result .rk{font-size:13px;color:var(--muted)}
+.jd-result .keyval{display:block;
+  font-family:ui-monospace,Consolas,monospace;font-size:14px; /* taste-skill-ignore: literal API key */
+  background:var(--surface);padding:9px 11px;border-radius:5px;margin:6px 0 10px;
+  word-break:break-all;
+}
+.jd-result .copybtn{
+  border:none;background:var(--accent);color:var(--accent-ink);
+  padding:8px 16px;border-radius:5px;font-size:13px;font-weight:500;
+}
+.jd-result .copybtn:hover{filter:brightness(.96)}
+.jd-note{font-size:12px;color:var(--muted);padding:10px 18px 0}
+.jd-fallback{font-size:13px;color:var(--muted);padding:0 18px 12px}
+
+/* ---------- intro statement ---------- */
+.intro{padding:clamp(56px,9vh,110px) var(--margin) clamp(72px,11vh,130px);max-width:1440px;margin:0 auto}
+.intro p{
+  font-size:clamp(1.25rem,1rem + 1vw,1.75rem);font-weight:500;line-height:1.35;
+  letter-spacing:-0.02em;max-width:26em;
+}
+.intro .thumb{
+  display:inline-block;height:.85em;width:1.25em;vertical-align:-0.08em;
+  border-radius:.12em;overflow:hidden;margin:0 .12em;background:var(--surface);
+}
+.intro .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+
+
+/* ---------- features ---------- */
+.features{padding:0 var(--margin) clamp(96px,14vh,160px);max-width:1100px;margin:0 auto}
+.features h2{font-size:var(--step-head);margin-bottom:64px}
+.fmod{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:28px;margin-bottom:96px;align-items:start}
+.fmod:last-child{margin-bottom:0}
+.fmod .ftxt{min-width:0}
+.fmod .ftxt h3{font-size:18px;margin-bottom:10px}
+.fmod .ftxt p{font-size:14px;color:var(--muted);margin-bottom:8px;max-width:46ch}
+.frag{padding:14px;min-width:0}
+.frag .mini-row{display:flex;align-items:center;gap:10px;background:#fff;border-radius:6px;padding:10px 12px;margin-bottom:6px}
+.frag .mini-row:last-child{margin-bottom:0}
+.frag .dot{width:9px;height:9px;border-radius:50%;background:var(--accent);flex:none}
+.frag .dot.grey{background:#cfcfcf}
+.frag .mname{font-weight:500;font-size:13px}
+.frag .mval{margin-left:auto;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.frag .bar{height:8px;border-radius:4px;background:#e6e6e6;overflow:hidden;margin-top:6px}
+.frag .bar i{display:block;height:100%;background:var(--ink)}
+.frag .codeblk{margin:0;
+  background:var(--field-2);color:#e8e8e8;border-radius:6px;padding:12px 14px;
+  font-family:ui-monospace,Consolas,monospace;font-size:12.5px;line-height:1.6; /* taste-skill-ignore: literal code sample */
+  overflow-x:auto;white-space:pre;
+}
+.frag .codeblk .cm{color:#8fdfb4}
+.frag .lockline{display:flex;align-items:center;gap:10px;background:#fff;border-radius:6px;padding:11px 12px;font-size:13px}
+.frag .lockline .lk{width:20px;height:20px;flex:none}
+.frag .lockline b{font-weight:500}
+.frag .lockline span{color:var(--muted);font-size:12px;margin-left:auto;white-space:nowrap}
+
+/* ---------- how it works (pinned) ---------- */
+.how{background:var(--surface);padding:clamp(80px,12vh,140px) var(--margin)}
+.how-inner{max-width:1280px;margin:0 auto;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(32px,5vw,80px)}
+.how-left h2{font-size:var(--step-head);margin-bottom:8vh}
+.step-block{min-height:62vh;display:flex;flex-direction:column;justify-content:center}
+.step-block h3{font-size:clamp(1.375rem,1rem + 1.4vw,1.875rem);color:var(--muted);transition:color .3s;max-width:16em}
+.step-block.active h3{color:var(--ink)}
+.step-block p{font-size:16px;color:var(--muted);margin-top:12px;max-width:38ch}
+.step-block .marker{width:34px;height:6px;border-radius:3px;background:#dcdcdc;margin-bottom:18px;transition:background .3s}
+.step-block.active .marker{background:var(--accent)}
+.how-stage{position:sticky;top:12vh;align-self:start;height:fit-content}
+.stage-frag{background:#fff;border-radius:8px;padding:20px;min-height:420px}
+.stage-frag .st{display:none}
+.stage-frag .st.on{display:block}
+.stage-frag .ui-title{padding:0 0 12px}
+.stage-frag .ui-row{margin:0 0 6px;background:var(--surface)}
+.stage-frag input[type=text]{width:100%;font:inherit;font-size:14px;padding:11px 12px;border:1px solid #d9d9d9;border-radius:6px;background:#fff}
+.stage-frag .bigkey{display:block;
+  font-family:ui-monospace,Consolas,monospace;font-size:14px; /* taste-skill-ignore: literal API key */background:var(--surface);
+  padding:12px;border-radius:6px;word-break:break-all;margin:10px 0;
+}
+.stage-frag .okband{background:var(--accent);color:var(--accent-ink);border-radius:6px;padding:12px 14px;font-weight:500;font-size:14px;margin-top:12px}
+.stage-frag .chatline{background:var(--surface);border-radius:6px;padding:11px 13px;font-size:14px;margin-bottom:6px}
+.stage-frag .chatline.me{background:var(--field-2);color:#fff}
+
+/* ---------- board ---------- */
+.board-section{background:var(--field-2);color:var(--field-2-ink);padding:0;overflow:hidden}
+.board{padding:0 12px}
+.board .brow{
+  display:grid;grid-template-columns:repeat(12,1fr);align-items:center;
+  background:#2e2e2e;border-radius:6px;margin-bottom:4px;
+  min-height:72px;padding:0 22px;cursor:pointer;width:100%;border:none;color:inherit;
+  font:inherit;text-align:left;transition:background .2s;
+}
+.board .brow:hover{background:#3a3a3a}
+.board .brow .bname{grid-column:1/6;font-size:clamp(18px,1.6vw,26px);font-weight:500;letter-spacing:-0.02em}
+.board .brow .bfact{font-size:clamp(13px,1vw,16px);color:#bdbdbd;font-variant-numeric:tabular-nums}
+.board .brow .f1{grid-column:6/8}
+.board .brow .f2{grid-column:8/10}
+.board .brow .f3{grid-column:10/12}
+.board .brow .bstat{grid-column:12/13;justify-self:end;font-size:13px;padding:4px 12px;border-radius:4px;background:var(--accent);color:var(--accent-ink);white-space:nowrap}
+.board .brow .bstat.off{background:#4a4a4a;color:#bdbdbd}
+.board .brow.open{background:var(--accent);color:var(--accent-ink);min-height:200px;align-items:start;padding-top:24px;padding-bottom:24px;cursor:default}
+.board .brow.open .bname{font-size:clamp(22px,2vw,30px)}
+.board .brow.open .bfact{color:#3d6b52}
+.board .brow.open .bdetail{grid-column:1/12;font-size:14px;line-height:1.55;margin-top:14px;max-width:70ch;color:var(--accent-ink)}
+.board .brow.open .bstat{background:var(--field-2);color:#fff}
+.board .brow.crop-top{margin-top:-36px}
+.board .brow.crop-bot{margin-bottom:-36px}
+.board-cap{max-width:1280px;margin:0 auto;padding:56px var(--margin) 40px;font-size:var(--step-small);color:#bdbdbd}
+@media(max-width:760px){
+  .board .brow{grid-template-columns:1fr auto;min-height:64px;padding:0 16px}
+  .board .brow .bname{grid-column:1/2;font-size:18px}
+  .board .brow .bfact{display:none}
+  .board .brow .bstat{grid-column:2/3}
+  .board .brow.open{min-height:190px}
+  .board .brow.open .bdetail{grid-column:1/3;font-size:14px}
+}
+
+/* ---------- proof tiles ---------- */
+.proof{padding:clamp(96px,14vh,160px) var(--margin);max-width:1280px;margin:0 auto}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+@media(max-width:820px){.fmod{grid-template-columns:1fr}}
+@media(max-width:900px){.tiles{grid-template-columns:repeat(2,1fr)}.tile.head{grid-column:span 2;min-height:120px}}
+.tile{min-width:0;
+  background:var(--surface);border-radius:var(--radius);aspect-ratio:3/2;
+  padding:24px;display:flex;flex-direction:column;justify-content:flex-start;
+}
+.tile .tname{font-size:clamp(18px,1.6vw,26px);font-weight:500;letter-spacing:-0.02em}
+.tile .tnote{font-size:13px;color:var(--muted);margin-top:8px}
+.tile.head{grid-column:span 2;background:var(--accent);aspect-ratio:auto}
+.tile.head h2{font-size:clamp(1.5rem,1.1rem + 1.6vw,2.25rem);max-width:10em}
+.tile.dark{background:var(--field-2);color:#fff}
+.tile.dark .tnote{color:#bdbdbd}
+@media(max-width:760px){
+  .tiles{grid-template-columns:repeat(2,1fr);gap:6px}
+  .tile{min-width:0;padding:18px}
+  .tile.head{grid-column:span 2;min-height:120px}
+  .tile .tname{font-size:18px}
+}
+
+/* ---------- atmosphere ---------- */
+.atmo{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 var(--margin);max-width:1280px;margin:0 auto}
+.atmo figure{position:relative;overflow:hidden;border-radius:var(--radius);aspect-ratio:16/10;background:var(--surface)}
+.atmo img{width:100%;height:100%;object-fit:cover;display:block}
+.atmo .xf{position:absolute;inset:0;opacity:0;transition:opacity 1.6s ease}
+.atmo .xf.on{opacity:1}
+.atmo figcaption{position:absolute;left:16px;bottom:12px;font-size:12px;color:#fff;background:rgba(35,35,35,.72);padding:4px 10px;border-radius:4px}
+@media(max-width:640px){.atmo{grid-template-columns:1fr}}
+
+/* ---------- faq ---------- */
+.faq{padding:clamp(96px,14vh,160px) var(--margin);max-width:1280px;margin:0 auto;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:clamp(28px,4vw,64px)}
+.faq h2{font-size:var(--step-head);position:sticky;top:96px;align-self:start}
+.faq details{
+  background:var(--surface);border-radius:var(--radius);margin-bottom:8px;
+  padding:0 24px;
+}
+.faq summary{
+  list-style:none;display:flex;align-items:center;justify-content:space-between;gap:16px;
+  min-height:72px;font-size:18px;font-weight:500;cursor:pointer;padding:14px 0;
+}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary .pm{position:relative;width:16px;height:16px;flex:none}
+.faq summary .pm::before,.faq summary .pm::after{
+  content:"";position:absolute;background:var(--ink);left:0;top:6.5px;width:16px;height:3px;transition:transform .25s;
+}
+.faq summary .pm::after{transform:rotate(90deg)}
+.faq details[open]{background:var(--accent)}
+.faq details[open] summary .pm::after{transform:rotate(0deg)}
+.faq details .ans{font-size:16px;line-height:1.6;padding:0 0 22px;max-width:52ch}
+.faq details .ans code{font-family:ui-monospace,Consolas,monospace;font-size:14px; /* taste-skill-ignore: literal API key */background:rgba(255,255,255,.55);padding:1px 6px;border-radius:4px}
+@media(max-width:760px){
+  .faq{grid-template-columns:1fr}
+  .faq h2{position:static}
+  .faq summary{font-size:16px;min-height:64px}
+}
+
+/* ---------- cta ---------- */
+.cta{padding:0 0 clamp(80px,12vh,140px);overflow:hidden}
+.cta-row{display:grid;grid-template-columns:1fr 2.2fr 1fr;gap:12px;margin:0 -60px}
+.cta-tile{height:360px;border-radius:var(--radius);overflow:hidden}
+.cta-tile.photo img{width:100%;height:100%;object-fit:cover;display:block}
+.cta-tile.flat{background:var(--field-2)}
+.cta-main{
+  background:var(--accent);color:var(--accent-ink);
+  display:flex;flex-direction:column;justify-content:center;padding:40px;
+}
+.cta-main h2{font-size:clamp(1.6rem,1.2rem + 1.6vw,2.4rem);max-width:12em}
+.cta-main p{font-size:16px;margin-top:12px;max-width:44ch}
+.cta-main .ca{margin-top:26px;display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+@media(max-width:760px){
+  .cta-row{grid-template-columns:1fr 1fr;margin:0 var(--margin)}
+  .cta-main{grid-column:1/3;height:auto;min-height:300px;padding:28px}
+  .cta-tile{height:120px}
+}
+
+/* ---------- footer ---------- */
+.footer-space{height:24vh}
+footer{
+  display:grid;grid-template-columns:1fr auto 1fr;align-items:baseline;gap:16px;
+  padding:0 var(--margin) 30px;font-size:var(--step-small);color:var(--muted);
+}
+footer .fl{justify-self:start}
+footer .fc{display:flex;gap:24px}
+footer .fc a{color:var(--ink);text-decoration:none}
+footer .fc a:hover{text-decoration:underline}
+footer .fr{justify-self:end}
+@media(max-width:640px){
+  footer{grid-template-columns:1fr;gap:8px}
+  footer .fc,footer .fr{justify-self:start}
+}
+
+/* ---------- motion ---------- */
+.rv{opacity:0;transform:translateY(24px);transition:opacity .7s ease,transform .7s ease}
+.rv.in{opacity:1;transform:none}
+.rv.d1{transition-delay:.08s}.rv.d2{transition-delay:.16s}.rv.d3{transition-delay:.24s}
+/* ---------- responsive (last: wins cascade) ---------- */
+@media(max-width:900px){
+  .hero{grid-template-columns:minmax(0,1fr)}
+  .join-demo{justify-self:start;max-width:520px}
+  .how-inner{grid-template-columns:minmax(0,1fr)}
+  .how-stage{position:static}
+  .step-block{min-height:0;padding:32px 0}
+  .how-left h2{margin-bottom:24px}
+  .tiles{grid-template-columns:repeat(2,1fr)}
+  .tile.head{grid-column:span 2;min-height:120px}
+}
+@media(max-width:820px){.fmod{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .rv{opacity:1;transform:none;transition:none}
+  .atmo .xf{transition:none}
+  *{animation:none!important}
+}
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <a class="wordmark" href="#top">Home<b>API</b></a>
+  <a class="nl" href="#features">功能</a>
+  <a class="nl" href="#how">三步接入</a>
+  <a class="nl" href="#keys">钥匙板</a>
+  <a class="nl" href="#faq">常见问题</a>
+  <a class="gh" href="https://github.com/ValueMoonLab/homeapi-cn" target="_blank" rel="noopener">GitHub</a>
+</nav>
+
+<header class="hero" id="top">
+  <div class="hero-copy">
+    <h1 class="rv">免费家庭 API<br>管理软件</h1>
+    <p class="sub rv d1">像 WiFi 管理界面一样，把自家模型派发成钥匙给全家用。免费，数据不出家门。</p>
+    <div class="hero-actions rv d2">
+      <a class="btn-primary" href="https://github.com/ValueMoonLab/homeapi-cn" target="_blank" rel="noopener">开源部署</a>
+      <a class="link-arrow" href="#how">看家人怎么接入 <span class="ar">→</span></a>
+    </div>
+  </div>
+
+  <div class="join-demo rv d2" data-ui aria-label="领钥匙演示">
+    <div class="ui-title">领取设备钥匙 · /join</div>
+    <div class="jd-body">
+      <label for="jd-name">设备名</label>
+      <input type="text" id="jd-name" value="妈妈的手机" maxlength="24">
+      <label for="jd-person">归属人（可选）</label>
+      <select id="jd-person">
+        <option>妈妈</option><option>爸爸</option><option>孩子</option><option>不归属</option>
+      </select>
+      <button class="jd-btn" id="jd-go" type="button">领取钥匙</button>
+      <div class="jd-result" id="jd-result" aria-live="polite">
+        <div class="rk">这是你的 API Key，只显示一次：</div>
+        <code class="keyval" id="jd-key"></code>
+        <button class="copybtn" id="jd-copy" type="button">复制</button>
+        <div class="rk" style="margin-top:10px">接口地址 <b>http://你的主机:4000/v1</b>（OpenAI 兼容）</div>
+      </div>
+    </div>
+    <div class="jd-note">演示交互 · 真实钥匙在你的局域网内领取</div>
+    <noscript><div class="jd-fallback">部署后在浏览器打开 http://主机地址:8081/join，填设备名即可领取钥匙。</div></noscript>
+  </div>
+</header>
+
+<section class="intro">
+  <p class="rv">HomeAPI 是派发和管理软件：模型接进来，钥匙发出去。就像路由器的
+    <span class="thumb"><img src="https://picsum.photos/id/620/120/90?grayscale" width="120" height="90" alt="" loading="lazy"></span>
+    WiFi 管理界面，谁连了、用多少、要不要停，一块
+    <span class="thumb"><img src="https://picsum.photos/id/942/120/90?grayscale" width="120" height="90" alt="" loading="lazy"></span>
+    面板管完。</p>
+</section>
+
+<section class="features" id="features">
+  <h2 class="rv">面板替你管什么</h2>
+
+  <div class="fmod">
+    <div class="frag rv" data-ui aria-label="钥匙分组示例">
+      <div class="mini-row"><span class="dot"></span><span class="mname">workbuddy</span><span class="mval">爸爸 · 应用</span></div>
+      <div class="mini-row"><span class="dot"></span><span class="mname">妈妈的手机</span><span class="mval">妈妈 · 设备</span></div>
+      <div class="mini-row"><span class="dot"></span><span class="mname">客厅共用</span><span class="mval">共用</span></div>
+      <div class="mini-row"><span class="dot grey"></span><span class="mname">旧平板</span><span class="mval">已停用</span></div>
+    </div>
+    <div class="ftxt rv d1">
+      <h3>钥匙按人、按层分组</h3>
+      <p>应用、设备、共用三层，每把钥匙归属到人。爸爸的工作工具、妈妈的手机、孩子的平板，各用各的，互不干扰。</p>
+      <p>停用一把钥匙，对应的设备立刻断线；重新启用，原钥匙继续有效，不用重新配置。</p>
+    </div>
+  </div>
+
+  <div class="fmod">
+    <div class="frag rv" data-ui aria-label="用量记账示例">
+      <div class="mini-row"><span class="mname">爸爸</span><span class="mval">1,204 次 · 38.2 万 tokens</span></div>
+      <div class="bar"><i style="width:72%"></i></div>
+      <div class="mini-row" style="margin-top:6px"><span class="mname">妈妈</span><span class="mval">317 次 · 9.6 万 tokens</span></div>
+      <div class="bar"><i style="width:24%"></i></div>
+      <div class="mini-row" style="margin-top:6px"><span class="mname">孩子</span><span class="mval">96 次 · 2.1 万 tokens</span></div>
+      <div class="bar"><i style="width:8%"></i></div>
+    </div>
+    <div class="ftxt rv d1">
+      <h3>用量按人记账</h3>
+      <p>每次请求的模型、tokens、耗时都记在对应的人头上。谁在深夜跑长文，面板上看得见。</p>
+      <p>记账来自网关请求日志，不需要在设备上装任何东西。</p>
+    </div>
+  </div>
+
+  <div class="fmod">
+    <div class="frag rv" data-ui aria-label="OpenAI 兼容接口示例">
+      <pre class="codeblk"><code><span class="cm"># 任何 OpenAI SDK 直接可用</span>
+curl http://主机:4000/v1/chat/completions \
+  -H "Authorization: Bearer 你的钥匙" \
+  -d '{"model":"qwen3","messages":[...]}'</code></pre>
+    </div>
+    <div class="ftxt rv d1">
+      <h3>OpenAI 兼容接口</h3>
+      <p>标准 <b>/v1/chat/completions</b>。市面上支持自定义接口地址的应用（聊天客户端、写作工具、编程助手）填上地址和钥匙就能用。</p>
+      <p>后端是 agentgateway 网关加 llama-swap 模型调度，换模型不改客户端。</p>
+    </div>
+  </div>
+
+  <div class="fmod">
+    <div class="frag rv" data-ui aria-label="安全边界示例">
+      <div class="lockline"><svg class="lk" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="4" y="9" width="12" height="8" rx="2" fill="#232323"/><path d="M7 9V6a3 3 0 0 1 6 0v3" stroke="#232323" stroke-width="2"/></svg><b>仅局域网可领</b><span>外网 IP 拒绝</span></div>
+      <div class="lockline" style="margin-top:6px"><svg class="lk" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="4" y="9" width="12" height="8" rx="2" fill="#232323"/><path d="M7 9V6a3 3 0 0 1 6 0v3" stroke="#232323" stroke-width="2"/></svg><b>每设备限 3 把</b><span>防滥领</span></div>
+      <div class="lockline" style="margin-top:6px"><svg class="lk" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="4" y="9" width="12" height="8" rx="2" fill="#232323"/><path d="M7 9V6a3 3 0 0 1 6 0v3" stroke="#232323" stroke-width="2"/></svg><b>管理密钥不出服务端</b><span>面板打码</span></div>
+    </div>
+    <div class="ftxt rv d1">
+      <h3>家的边界就是安全边界</h3>
+      <p>领钥匙只放行局域网网段，外网地址一律拒绝。管理主密钥只存在于服务端，面板和日志里全部打码。</p>
+      <p>没有账号体系，没有公网暴露面。WiFi 密码就是你的第一道门。</p>
+    </div>
+  </div>
+</section>
+
+<section class="how" id="how">
+  <div class="how-inner">
+    <div class="how-left">
+      <h2 class="rv">家人三步接入</h2>
+      <div class="step-block" data-step="0">
+        <div class="marker"></div>
+        <h3>连上 WiFi，打开领取页。</h3>
+        <p>浏览器访问主机的 /join 页面。手机连网时的「登录到网络」提示也会直接带你到这里。</p>
+      </div>
+      <div class="step-block" data-step="1">
+        <div class="marker"></div>
+        <h3>填设备名，点领取。</h3>
+        <p>钥匙当场生成，只显示一次。同一设备重复领取拿到的是同一把，不会越领越多。</p>
+      </div>
+      <div class="step-block" data-step="2">
+        <div class="marker"></div>
+        <h3>填进应用，开始用。</h3>
+        <p>把接口地址和钥匙填进任何支持自定义 API 的应用。之后的每次对话都记在你的名下。</p>
+      </div>
+    </div>
+    <div class="how-stage">
+      <div class="stage-frag" data-ui aria-label="接入步骤演示">
+        <div class="st on" data-st="0">
+          <div class="ui-title">领取设备钥匙 · /join</div>
+          <label style="display:block;font-size:13px;color:var(--muted);margin:8px 0 6px">设备名</label>
+          <input type="text" value="" placeholder="例如：孩子的平板" readonly aria-label="设备名输入框（空）">
+          <div style="margin-top:14px;background:var(--surface);border-radius:6px;padding:12px;font-size:13px;color:var(--muted)">等待填写…</div>
+        </div>
+        <div class="st" data-st="1">
+          <div class="ui-title">领取设备钥匙 · /join</div>
+          <label style="display:block;font-size:13px;color:var(--muted);margin:8px 0 6px">设备名</label>
+          <input type="text" value="孩子的平板" readonly aria-label="设备名输入框（已填写）">
+          <code class="bigkey">sk-home-a83f…c21e</code>
+          <div class="okband">已领取 · 归属：孩子</div>
+        </div>
+        <div class="st" data-st="2">
+          <div class="ui-title">聊天应用 · 已连接</div>
+          <div class="chatline me">帮我出三道分数应用题</div>
+          <div class="chatline">好的。第一题：一瓶果汁 3/4 升，喝了 1/3，还剩多少升？…</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:10px">本次 412 tokens · 已记入「孩子」</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="board-section" id="keys" aria-label="钥匙板">
+  <div class="board-cap">一块钥匙板，全家谁在用、用了多少、哪把停着。点开任意一行。</div>
+  <div class="board" data-ui id="board">
+    <button class="brow crop-top" type="button" data-detail="应用层钥匙，绑定爸爸的写作工具。夜间长文任务都记在这里。">
+      <span class="bname">workbuddy</span><span class="bfact f1">爸爸</span><span class="bfact f2">1,204 次</span><span class="bfact f3">38.2 万 tokens</span><span class="bstat">在用</span>
+      <span class="bdetail" hidden></span>
+    </button>
+    <button class="brow" type="button" data-detail="设备层钥匙，妈妈的手机聊天应用在用。重复领取返回同一把。">
+      <span class="bname">妈妈的手机</span><span class="bfact f1">妈妈</span><span class="bfact f2">317 次</span><span class="bfact f3">9.6 万 tokens</span><span class="bstat">在用</span>
+      <span class="bdetail" hidden></span>
+    </button>
+    <button class="brow" type="button" data-detail="设备层钥匙，孩子的平板学习应用在用。用量单独记账，家长面板可见。">
+      <span class="bname">孩子的平板</span><span class="bfact f1">孩子</span><span class="bfact f2">96 次</span><span class="bfact f3">2.1 万 tokens</span><span class="bstat">在用</span>
+      <span class="bdetail" hidden></span>
+    </button>
+    <button class="brow open" type="button" data-detail="共用层钥匙，客厅音箱与家庭脚本共用。不归属到个人，用量计入「共用」。">
+      <span class="bname">客厅共用</span><span class="bfact f1">共用</span><span class="bfact f2">58 次</span><span class="bfact f3">1.4 万 tokens</span><span class="bstat">在用</span>
+      <span class="bdetail">共用层钥匙，客厅音箱与家庭脚本共用。不归属到个人，用量计入「共用」。</span>
+    </button>
+    <button class="brow" type="button" data-detail="应用层钥匙，爸爸的编程助手在用。模型切换由网关完成，客户端无感。">
+      <span class="bname">qoder</span><span class="bfact f1">爸爸</span><span class="bfact f2">442 次</span><span class="bfact f3">21.7 万 tokens</span><span class="bstat">在用</span>
+      <span class="bdetail" hidden></span>
+    </button>
+    <button class="brow" type="button" data-detail="已停用的旧平板钥匙。停用立即断线；重新启用时原钥匙继续有效。">
+      <span class="bname">旧平板</span><span class="bfact f1">—</span><span class="bfact f2">0 次</span><span class="bfact f3">0 tokens</span><span class="bstat off">已停用</span>
+      <span class="bdetail" hidden></span>
+    </button>
+    <button class="brow crop-bot" type="button" data-detail="设备层钥匙，书房台式机在用。">
+      <span class="bname">书房台式机</span><span class="bfact f1">爸爸</span><span class="bfact f2">203 次</span><span class="bfact f3">7.8 万 tokens</span><span class="bstat">在用</span>
+      <span class="bdetail" hidden></span>
+    </button>
+  </div>
+</section>
+
+<section class="proof">
+  <div class="tiles">
+    <div class="tile head rv"><h2>建立在可靠的开源件上</h2></div>
+    <div class="tile rv d1"><span class="tname">agentgateway</span><span class="tnote">v1.6.0 · Rust 网关，推理与管理分离</span></div>
+    <div class="tile rv d2"><span class="tname">llama-swap</span><span class="tnote">本地模型调度，按需换载</span></div>
+    <div class="tile dark rv d1"><span class="tname">Python 标准库</span><span class="tnote">面板与适配层零第三方依赖</span></div>
+    <div class="tile rv d2"><span class="tname">OpenAI 兼容</span><span class="tnote">/v1/chat/completions 标准接口</span></div>
+    <div class="tile rv d3"><span class="tname">MIT 许可</span><span class="tnote">随便用，随便改</span></div>
+    <div class="tile rv d1"><span class="tname">28 项自测</span><span class="tnote">CI 双平台（Ubuntu / Windows）</span></div>
+    <div class="tile dark rv d2"><span class="tname">中文面板</span><span class="tnote">家人看得懂的管理界面</span></div>
+  </div>
+</section>
+
+<div class="atmo">
+  <figure class="rv">
+    <img class="xf on" src="https://picsum.photos/id/954/1200/750?grayscale" width="1200" height="750" alt="白墙窄口中露出的白色楼梯" loading="lazy">
+    <img class="xf" src="https://picsum.photos/id/1081/1200/750?grayscale" width="1200" height="750" alt="阶梯状白色建筑一角伸向天空" loading="lazy" aria-hidden="true">
+    <figcaption>结构 · 氛围图</figcaption>
+  </figure>
+  <figure class="rv d1">
+    <img src="https://picsum.photos/id/620/1200/750?grayscale" width="1200" height="750" alt="白色拱桥横跨灰色水面" loading="lazy">
+    <figcaption>连接 · 氛围图</figcaption>
+  </figure>
+</div>
+
+<section class="faq" id="faq">
+  <h2 class="rv">常见问题</h2>
+  <div class="rv d1">
+    <details name="faq">
+      <summary>真的完全免费吗？<span class="pm" aria-hidden="true"></span></summary>
+      <div class="ans">HomeAPI 软件开源（MIT），零费用。它管理的是你自己电脑上的模型：推理在本地，没有按 token 计费，没有订阅，没有调用次数上限，成本只有电费和已有硬件。</div>
+    </details>
+    <details name="faq">
+      <summary>需要什么硬件？<span class="pm" aria-hidden="true"></span></summary>
+      <div class="ans">一台能跑本地模型的电脑。显存决定你能跑多大的模型：8GB 显存可以跑 7B 量级，24GB 可以跑 30B 量级的量化模型。面板本身几乎不占资源，旧笔记本也能当网关主机。</div>
+    </details>
+    <details name="faq">
+      <summary>家人要装什么软件吗？<span class="pm" aria-hidden="true"></span></summary>
+      <div class="ans">不用。领钥匙只需要浏览器。之后用的聊天、写作、编程应用只要支持「自定义 API 地址」，填上接口和钥匙即可，HomeAPI 不需要在设备上安装任何客户端。</div>
+    </details>
+    <details name="faq">
+      <summary>数据会出家门吗？<span class="pm" aria-hidden="true"></span></summary>
+      <div class="ans">不会。模型在本机推理，请求只走局域网。没有云端账号、没有遥测上报。唯一的对外连接是你自己选择拉取模型权重和代码的那一次。</div>
+    </details>
+    <details name="faq">
+      <summary>和直接跑 Ollama 有什么区别？<span class="pm" aria-hidden="true"></span></summary>
+      <div class="ans">Ollama 解决「模型跑起来」，HomeAPI 解决「全家怎么用」：每人一把钥匙、按人记账、中文面板、自助领取、停用与恢复。推理层你可以继续用 llama-swap 接任何本地引擎。</div>
+    </details>
+    <details name="faq">
+      <summary>能在外网用吗？<span class="pm" aria-hidden="true"></span></summary>
+      <div class="ans">设计上只服务局域网。出门在外想连回家，推荐 Tailscale 这类组网工具把设备拉回内网，领取页同样放行组网网段。不建议把端口直接暴露到公网。</div>
+    </details>
+    <details name="faq">
+      <summary>怎么部署？<span class="pm" aria-hidden="true"></span></summary>
+      <div class="ans">四步：起 agentgateway 容器（仓库有配置示例）→ 复制 <code>.env.example</code> 为 <code>.env</code> 填地址 → 运行 <code>agw_adapter.py</code> 和 <code>server.py</code> → 浏览器打开面板。全程 Python 标准库，无依赖安装。详见仓库 README。</div>
+    </details>
+    <details name="faq">
+      <summary>钥匙丢了或设备换了怎么办？<span class="pm" aria-hidden="true"></span></summary>
+      <div class="ans">面板上停用旧钥匙，新设备重新走 /join 领取。同一 IP 重复领取返回同一把钥匙，每设备限 3 把，防止滥领。</div>
+    </details>
+  </div>
+</section>
+
+<section class="cta">
+  <div class="cta-row">
+    <div class="cta-tile photo rv"><img src="https://picsum.photos/id/942/800/900?grayscale" width="800" height="900" alt="黑色天空下的白色棱角混凝土建筑" loading="lazy"></div>
+    <div class="cta-main rv d1">
+      <h2>今晚起，全家的 AI 钥匙你说了算</h2>
+      <p>谁领了钥匙、谁用了多少、哪把该停，一块面板管完。模型自家跑，不按 token 收费，开源自托管。</p>
+      <div class="ca">
+        <a class="btn-primary" href="https://github.com/ValueMoonLab/homeapi-cn" target="_blank" rel="noopener">GitHub 部署</a>
+        <a class="link-arrow" href="https://github.com/ValueMoonLab/homeapi-cn/releases/tag/v1.0.0" target="_blank" rel="noopener">v1.0.0 发布说明 <span class="ar">→</span></a>
+      </div>
+    </div>
+    <div class="cta-tile flat rv d2" aria-hidden="true"></div>
+  </div>
+</section>
+
+<div class="footer-space"></div>
+<footer>
+  <span class="fl">HomeAPI · 家庭 AI 网关</span>
+  <span class="fc">
+    <a href="https://github.com/ValueMoonLab/homeapi-cn" target="_blank" rel="noopener">GitHub</a>
+    <a href="https://github.com/ValueMoonLab/homeapi-cn/releases" target="_blank" rel="noopener">Releases</a>
+    <a href="https://github.com/ValueMoonLab/homeapi-cn/blob/main/README.md" target="_blank" rel="noopener">文档</a>
+  </span>
+  <span class="fr">© 2026 ValueMoonLab · MIT</span>
+</footer>
+
+<script>
+(function(){
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* entrances */
+  var rvs = document.querySelectorAll(".rv");
+  if (reduced || !("IntersectionObserver" in window)) {
+    rvs.forEach(function(el){ el.classList.add("in"); });
+  } else {
+    var io = new IntersectionObserver(function(es){
+      es.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add("in"); io.unobserve(e.target); } });
+    }, {threshold: 0.12});
+    rvs.forEach(function(el){ io.observe(el); });
+  }
+
+  /* live thing: /join demo */
+  var go = document.getElementById("jd-go");
+  var result = document.getElementById("jd-result");
+  var keyEl = document.getElementById("jd-key");
+  var copyBtn = document.getElementById("jd-copy");
+  var currentKey = "";
+  function hex(n){
+    var a = new Uint8Array(n);
+    (window.crypto||{getRandomValues:function(x){for(var i=0;i<x.length;i++)x[i]=Math.floor(Math.random()*256);}}).getRandomValues(a);
+    return Array.prototype.map.call(a,function(b){return ("0"+b.toString(16)).slice(-2);}).join("");
+  }
+  if (go) go.addEventListener("click", function(){
+    var name = (document.getElementById("jd-name").value || "我的设备").trim();
+    var person = document.getElementById("jd-person").value;
+    currentKey = "sk-home-" + hex(16);
+    keyEl.textContent = currentKey;
+    result.classList.add("show");
+    copyBtn.textContent = "复制";
+    go.textContent = "已领取 · 再领一把（演示）";
+    var note = result.querySelector(".rk");
+    if (note) note.textContent = "「" + name + "」的钥匙" + (person !== "不归属" ? "（归属：" + person + "）" : "") + "，只显示一次：";
+  });
+  if (copyBtn) copyBtn.addEventListener("click", function(){
+    function done(){ copyBtn.textContent = "已复制"; setTimeout(function(){copyBtn.textContent="复制";},1600); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(currentKey).then(done, done);
+    } else {
+      var ta = document.createElement("textarea");
+      ta.value = currentKey; document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); } catch(e){}
+      document.body.removeChild(ta); done();
+    }
+  });
+
+  /* pinned steps */
+  var blocks = document.querySelectorAll(".step-block");
+  var sts = document.querySelectorAll(".stage-frag .st");
+  function setStep(i){
+    blocks.forEach(function(b,j){ b.classList.toggle("active", j===i); });
+    sts.forEach(function(s,j){ s.classList.toggle("on", j===i); });
+  }
+  setStep(0);
+  if ("IntersectionObserver" in window) {
+    var so = new IntersectionObserver(function(es){
+      es.forEach(function(e){
+        if (e.isIntersecting) setStep(parseInt(e.target.getAttribute("data-step"),10));
+      });
+    }, {rootMargin: "-45% 0px -45% 0px"});
+    blocks.forEach(function(b){ so.observe(b); });
+  } else {
+    blocks.forEach(function(b){ b.classList.add("active"); });
+    sts.forEach(function(s){ s.classList.add("on"); });
+  }
+
+  /* board rows */
+  var board = document.getElementById("board");
+  if (board) board.addEventListener("click", function(ev){
+    var row = ev.target.closest(".brow");
+    if (!row || row.classList.contains("open")) return;
+    var prev = board.querySelector(".brow.open");
+    if (prev) {
+      prev.classList.remove("open");
+      var pd = prev.querySelector(".bdetail");
+      pd.hidden = true;
+    }
+    row.classList.add("open");
+    var d = row.querySelector(".bdetail");
+    d.textContent = row.getAttribute("data-detail") || "";
+    d.hidden = false;
+  });
+
+  /* slow crossfade */
+  var xfs = document.querySelectorAll(".atmo .xf");
+  if (xfs.length > 1 && !reduced) {
+    var xi = 0;
+    setInterval(function(){
+      if (document.hidden) return;
+      xfs[xi].classList.remove("on");
+      xi = (xi + 1) % xfs.length;
+      xfs[xi].classList.add("on");
+      xfs[xi].removeAttribute("aria-hidden");
+      xfs[(xi+1)%xfs.length].setAttribute("aria-hidden","true");
+    }, 5600);
+  }
+})();
+</script>
+</body>
+</html>
